@@ -14,11 +14,14 @@ def profiles(text):
                 modes += f",\n    overclockedRunMode({mhz}, 4)"
         return start + modes + "\n" + end
 
-    text, count = re.subn(r"(\bRunMode\s+RunModes\[\]\s*=\s*\{)(.*?)(\};)",
-                          add_modes, text, flags=re.DOTALL)
-    if count != 1:
+    tables = list(re.finditer(r"(\bRunMode\s+RunModes\[\]\s*=\s*\{)(.*?)(\};)", text, re.DOTALL))
+    if len(tables) > 1:
+        # OpenOSC 0.24 adds a GD32H737 table. Only the STM32H7B0 table has overclocked profiles.
+        tables = [table for table in tables if "overclockedRunMode(" in table.group(2)]
+    if len(tables) != 1:
         raise ValueError("Cannot find the OpenOSC clock profile table")
-    return text
+    table = tables[0]
+    return text[:table.start()] + add_modes(table) + text[table.end():]
 
 
 def spi(text):
