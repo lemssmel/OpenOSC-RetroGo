@@ -29,6 +29,7 @@ APPLICATION_DRIVERS = openosc/src/platform/input.o openosc/src/platform/battery_
                       openosc/vendor/hal/Src/stm32h7xx_hal_adc.o openosc/vendor/hal/Src/stm32h7xx_hal_adc_ex.o
 FAT = vendor/fatfs/ff.c vendor/fatfs/ffunicode.c
 SOURCES = $(wildcard src/*.cpp)
+LOCAL_C = vendor/st/hal_hcd_unit.c
 CORE_RECIPES := $(wildcard cores/*/module.mk)
 CORE_PACKAGES = $(CORE_RECIPES:cores/%/module.mk=$(BUILD)/dist/%.rgc)
 GEN = $(BUILD)/generated
@@ -65,7 +66,7 @@ $(GEN)/spi_bus.cpp: $(OPENOSC)/src/storage/spi_bus.cpp tools/runtime_clocks.py
 	$(PYTHON) tools/runtime_clocks.py spi "$<" "$@"
 
 define Model
-$(1)_OBJECTS = $$(addprefix $(BUILD)/$(1)/,$$(SOURCES:.cpp=.o)) \
+$(1)_OBJECTS = $$(addprefix $(BUILD)/$(1)/,$$(SOURCES:.cpp=.o)) $$(addprefix $(BUILD)/$(1)/,$$(LOCAL_C:.c=.o)) \
   $$(addprefix $(BUILD)/$(1)/openosc/src/,$$(patsubst %.S,%.o,$$(PLATFORM:.cpp=.o))) \
   $$(addprefix $(BUILD)/$(1)/openosc/,$$(patsubst %.c,%.o,$$(HAL) $$(FAT)))
 
@@ -79,6 +80,11 @@ $(BUILD)/$(1)/src/%.o: src/%.cpp $(GEN_HEADERS) Makefile
 $(BUILD)/$(1)/openosc/%.o: $(OPENOSC)/%.cpp $(GEN_HEADERS) Makefile
 	@mkdir -p $$(@D)
 	$$(CXX_ARM) $$(RUNTIME) $$(CXXFLAGS_RT) -DOPENOSC_BOARD=$(2) -c $$< -o $$@
+
+# ST's HCD driver (USB host), see vendor/st/hal_hcd_unit.c.
+$(BUILD)/$(1)/vendor/st/%.o: vendor/st/%.c vendor/st/stm32h7xx_hal_hcd.c $(GEN_HEADERS) Makefile
+	@mkdir -p $$(@D)
+	$$(CC_ARM) $$(RUNTIME) -Ivendor/st -DOPENOSC_BOARD=$(2) -c $$< -o $$@
 
 $(BUILD)/$(1)/openosc/src/storage/spi_bus.o: $(GEN)/spi_bus.cpp $(GEN_HEADERS) Makefile
 	@mkdir -p $$(@D)

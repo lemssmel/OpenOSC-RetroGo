@@ -3,6 +3,7 @@
 #include "retrogo/module.hpp"
 #include "retrogo/profile.hpp"
 #include "retrogo/saves.hpp"
+#include "retrogo/usb_gamepad.hpp"
 #include "retrogo/view.hpp"
 #include "stm32h7xx_hal.h"
 #include "stm32h7xx_hal_adc.h"
@@ -20,8 +21,8 @@
 #include <cstdio>
 #include <cstring>
 
-extern "C" void Default_Handler();
-extern "C" void OTG_HS_IRQHandler() { Default_Handler(); }
+// USB host for the external gamepad (usb_gamepad.cpp).
+extern "C" void OTG_HS_IRQHandler() { retrogo::UsbGamepad::irq(); }
 
 namespace retrogo {
 namespace {
@@ -161,6 +162,7 @@ private:
     BatteryMonitor battery_;
     Scaler scaler_;
     Input input_;
+    UsbGamepad gamepad_;
     Rom rom_;
     RgHostV3 services_{};
     Core core_;
@@ -450,6 +452,7 @@ void App::leave(Exit exit) {
         notice_ = "Cannot reset SPI flash address mode.";
         return;
     }
+    gamepad_.stop();   // USB core off before power-off or the restart into OpenOSC
     if (exit == Exit::PowerOff) PowerControl::powerOff();
     // A library exit uses F4. Hand the boot selector a released key.
     View view{Canvas(video_.back())};
@@ -712,7 +715,9 @@ void App::gameFrame(uint32_t now) {
 }
 
 void App::poll(uint32_t now) {
-    input_.poll(Keypad::read(), now);
+    gamepad_.poll(now);
+    // Gamepad buttons produce the same bits as the scopemeter's own keys (gamepad.hpp).
+    input_.poll(Keypad::read() | gamepad_.keys(), now);
     if (input_.powerOffRequested(now)) {
         finish(Exit::PowerOff);
         return;
@@ -752,6 +757,7 @@ void App::run() {
     if (ready_ && fs_.refreshFree() && fs_.freeBytes() < 16384) notice_ = "Disk is low on free space.";
     render();
     profile::libraryReady();
+    gamepad_.start();   // After all other init. If it fails, Retro-Go runs as before.
     while (true) {
         const uint32_t now = Board::milliseconds();
         Watchdog::heartbeat();
